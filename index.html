@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="MLTrading Equity Research Desk and Walk-Forward Strategy Explorer. Compare stock signals, historical scenarios, portfolio optimization, and out-of-sample backtests.">
+  <title>MLTrading · Equity Research Desk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong>MLTrading</strong>
+      <span>Equity Research Desk &amp; Backtest Explorer</span>
+    </div>
+    <div class="header-meta">
+      <span id="mode-pill" class="mode-pill">Connecting…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <h1>Investment outlook</h1>
+        <p>Compare historical trends, forward return scenarios, constrained portfolio optimization, and purged walk-forward backtests.</p>
+      </div>
+      <div class="intro-actions">
+        <button id="run" type="button">Run analysis</button>
+      </div>
+    </section>
+
+    <div id="status" role="status"></div>
+
+    <section class="controls" aria-label="Analysis settings">
+      <label>Forecast horizon
+        <select id="horizon">
+          <option value="63">3 months</option>
+          <option value="126" selected>6 months</option>
+          <option value="252">1 year</option>
+        </select>
+      </label>
+      <form id="quick-lookup" class="quick-lookup">
+        <label>Lookup ticker <input id="quick-ticker" placeholder="e.g. NVDA, SPY" maxlength="12" aria-label="Lookup any US ticker"></label>
+        <button type="submit">Fetch</button>
+      </form>
+      <button id="alpaca" type="button">Load Alpaca prices</button>
+      <button id="toggle-backend" type="button" class="btn-secondary" aria-expanded="false" aria-controls="backend-panel">Data backend</button>
+      <small id="alpaca-status" role="status"></small>
+      <div>
+        <label class="file">Import price history
+          <input type="file" id="csv" accept=".csv,text/csv" aria-describedby="csv-hint">
+        </label>
+        <small id="csv-hint">CSV columns include Date, Close, and optional Ticker.</small>
+      </div>
+    </section>
+
+    <section id="backend-panel" class="panel backend-panel" hidden aria-label="Alpaca data backend settings">
+      <div class="panel-head">
+        <div>
+          <h2>Alpaca Data Backend</h2>
+          <p class="muted">Connect your Cloudflare Worker proxy or CORS-enabled local desk to look up any US ticker on demand with 20+ years of history (Alpaca 2016–present + pre-2016 backfill). API keys stay server-side.</p>
+        </div>
+      </div>
+      <form id="backend-form" class="backend-grid">
+        <label class="backend-url-label">Proxy / API URL
+          <input id="backend-url" type="url" placeholder="https://mltrading-data-proxy.your-name.workers.dev">
+        </label>
+        <label>Access token (optional)
+          <input id="backend-token" type="password" placeholder="X-API-Token">
+        </label>
+        <label>Feed
+          <select id="backend-feed">
+            <option value="sip" selected>SIP (2016+)</option>
+            <option value="iex">IEX (2020+)</option>
+          </select>
+        </label>
+        <label class="checkbox-label">
+          <input id="backend-backfill" type="checkbox" checked>
+          Extended pre-2016 history (2000+)
+        </label>
+        <div class="backend-actions">
+          <button type="submit">Save &amp; connect</button>
+          <button id="backend-clear" type="button" class="btn-secondary">Disconnect</button>
+        </div>
+      </form>
+      <p id="backend-status" class="muted" role="status"></p>
+    </section>
+
+    <div id="desk-tabs" class="tabs" role="tablist" aria-label="Dashboard">
+      <button id="tab-portfolio" type="button" role="tab" aria-controls="view-portfolio" aria-selected="false" tabindex="-1">Portfolio</button>
+      <button id="tab-research" type="button" role="tab" aria-controls="view-research" aria-selected="true">Research</button>
+      <button id="tab-proposal" type="button" role="tab" aria-controls="view-proposal" aria-selected="false" tabindex="-1">Proposal</button>
+      <button id="tab-backtest" type="button" role="tab" aria-controls="view-backtest" aria-selected="false" tabindex="-1">Walk-Forward Backtest</button>
+    </div>
+
+    <section id="view-portfolio" class="panel" role="tabpanel" aria-labelledby="tab-portfolio" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Portfolio signals</h2>
+          <p class="muted">Select a position to inspect the evidence. Edit shares to model your exposure. Estimated cost basis assumes a purchase at the market close two years ago and accounts for subsequent splits.</p>
+        </div>
+        <button id="reset-book" type="button" class="btn-secondary">Reset defaults</button>
+      </div>
+      <div id="allocation-bar" class="alloc-bar" aria-label="Portfolio weight distribution" hidden></div>
+      <div id="allocation-legend" class="alloc-legend" hidden></div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Stock</th>
+              <th>Shares</th>
+              <th>Last price</th>
+              <th>Est. basis/share</th>
+              <th>Weight</th>
+              <th>Model view</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <form id="add">
+        <label>Track another stock <input id="new" required placeholder="Ticker" maxlength="12"></label>
+        <button>Add</button>
+      </form>
+    </section>
+
+    <section id="view-research" class="panel" role="tabpanel" aria-labelledby="tab-research">
+      <div id="stock-tabs" class="tabs stock-tabs" role="tablist" aria-label="Research by stock"></div>
+      <div id="stock-research" role="tabpanel" tabindex="0">
+        <div class="research-head">
+          <div>
+            <h2 id="name"></h2>
+            <p id="asof" class="muted"></p>
+          </div>
+          <div id="chart-range" class="bt-seg" role="group" aria-label="Chart range">
+            <button type="button" data-sessions="252" aria-pressed="true">1Y</button>
+            <button type="button" data-sessions="756" aria-pressed="false">3Y</button>
+            <button type="button" data-sessions="1260" aria-pressed="false">5Y</button>
+            <button type="button" data-sessions="2520" aria-pressed="false">10Y</button>
+            <button type="button" data-sessions="0" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" role="img" aria-label="Recent closing prices with 50-day and 200-day moving averages"></canvas>
+          <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+        </div>
+        <ul class="chart-legend" aria-label="Chart legend">
+          <li class="chart-close">Close</li>
+          <li class="chart-ma50">50-day average</li>
+          <li class="chart-ma200">200-day average</li>
+        </ul>
+        <div id="scenarios" class="scenarios"></div>
+        <p id="detail"></p>
+        <p id="risk-warning" class="muted" role="status"></p>
+        <div class="evidence">
+          <div id="agents"></div>
+          <details>
+            <summary>Method and limitations</summary>
+            <p>The model groups prior periods by whether the 50-day average was above the 200-day average. It takes non-overlapping windows of the selected horizon and reports the 20th, 50th, and 80th percentiles of subsequent returns from matching periods. A Buy signal requires an uptrend and a median above +5%. Sell requires a downtrend and a median below −5%. Other eligible cases are Hold. At least five matching windows and prices dated within ten calendar days are required for a live signal. This is a price-only historical scenario model. Company fundamentals, taxes, trading costs, and assets outside this desk are unmodeled.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-proposal" class="panel" role="tabpanel" aria-labelledby="tab-proposal" hidden>
+      <h2 id="proposal-title">Adjusted portfolio</h2>
+      <form id="proposal-form" class="proposal-settings">
+        <label>Cash to allocate ($) <input id="cash" type="number" min="0" step=".01" value="0" required></label>
+        <label>Allocation method
+          <select id="allocation-method">
+            <option value="hold">Keep current holdings</option>
+            <option value="reinvest">Reinvest cash using Buy signals</option>
+            <option value="optimize">Optimize with risk and trading costs</option>
+          </select>
+        </label>
+        <label id="gain-tax-setting" hidden>Estimated gain tax rate (%) <input id="gain-tax-rate" type="number" min="0" max="100" step="any" value="35.1" aria-describedby="gain-tax-note" disabled></label>
+        <button>Generate proposal</button>
+      </form>
+      <details id="opt-params-panel" class="opt-params" hidden>
+        <summary>Optimizer parameters</summary>
+        <div class="opt-grid">
+          <label>Risk aversion <input id="opt-risk-aversion" type="number" min="0.1" max="50" step="0.5" value="4"></label>
+          <label>Min cash (%) <input id="opt-min-cash" type="number" min="0" max="90" step="0.5" value="2"></label>
+          <label>Max turnover (%) <input id="opt-max-turnover" type="number" min="1" max="100" step="1" value="25"></label>
+          <label>Min trade ($) <input id="opt-min-trade" type="number" min="0" step="50" value="500"></label>
+          <label>Trading cost (bps) <input id="opt-trading-cost" type="number" min="0" max="500" step="1" value="10"></label>
+        </div>
+      </details>
+      <p id="gain-tax-note" class="muted" hidden>35.1% is the starting marginal rate in the 2026 joint-filing scenario. California rates can rise as sales increase taxable income. Edit the rate to model that effect, or clear it to exclude tax drag.</p>
+      <p id="optimizer-summary" class="muted" hidden></p>
+      <p id="proposal-note" class="muted" role="status">Target allocations update as you change the holdings or settings.</p>
+      <div class="scroll" id="proposal-table" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Current</th>
+              <th>Proposed</th>
+              <th>Target value</th>
+              <th>Target shares</th>
+              <th>Change</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="proposal-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-backtest" class="panel" role="tabpanel" aria-labelledby="tab-backtest" hidden>
+      <div id="backtest-root">
+        <p class="muted">Loading walk-forward evaluation data…</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
